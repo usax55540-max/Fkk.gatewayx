@@ -15,8 +15,6 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.*
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -56,7 +54,7 @@ class MainActivity : Activity() {
         Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown-device"
 
     fun smsGranted(): Boolean =
-        ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+        checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
 
     fun api(method: String, path: String, body: String? = null, apiKey: String? = null,
             cb: (Int, JSONObject) -> Unit) {
@@ -84,7 +82,6 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    // ---------- Entry point ----------
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         p = getSharedPreferences("cfg", MODE_PRIVATE)
@@ -97,7 +94,6 @@ class MainActivity : Activity() {
         }
     }
 
-    // ---------- Screen 1: ask for SMS permission immediately ----------
     fun showPermissionScreen() {
         val l = col()
         l.gravity = Gravity.CENTER_VERTICAL
@@ -106,13 +102,12 @@ class MainActivity : Activity() {
         add(l, tv("GATEWAY X reads your bank's payment confirmation SMS to automatically verify payments. " +
                 "No other messages are read or sent anywhere.", 14f, TXT), 36)
         val grantBtn = btn("Grant SMS Permission", ACCENT, Color.WHITE) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECEIVE_SMS), SMS_REQ)
+            requestPermissions(arrayOf(Manifest.permission.RECEIVE_SMS), SMS_REQ)
         }
         add(l, grantBtn, 28)
         setContentView(l)
 
-        // Ask immediately on first open too, without needing the button tap
-        ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECEIVE_SMS), SMS_REQ)
+        requestPermissions(arrayOf(Manifest.permission.RECEIVE_SMS), SMS_REQ)
     }
 
     override fun onRequestPermissionsResult(rc: Int, perms: Array<out String>, res: IntArray) {
@@ -127,7 +122,6 @@ class MainActivity : Activity() {
         }
     }
 
-    // ---------- Screen 2: ask which bank ----------
     fun showOnboarding() {
         val l = col()
         l.gravity = Gravity.CENTER_VERTICAL
@@ -165,7 +159,6 @@ class MainActivity : Activity() {
         setContentView(l)
     }
 
-    // ---------- Screen 3: dashboard ----------
     fun showDashboard() {
         val root = col()
         val sv = ScrollView(this).apply { setBackgroundColor(BG); addView(root) }
@@ -181,11 +174,12 @@ class MainActivity : Activity() {
         card1.addView(tv(bank, 18f, TXT, true))
         add(root, card1, 24)
 
+        val apiKeyStr = p.getString("api_key", "") ?: ""
         val keyCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; background = box(CARD); setPadding(dp(16), dp(14), dp(16), dp(14))
         }
         keyCard.addView(tv("YOUR API KEY", 11f, DIM))
-        val keyTv = tv(p.getString("api_key", ""), 13f, TXT).apply { setTextIsSelectable(true) }
+        val keyTv = tv(apiKeyStr, 13f, TXT).apply { setTextIsSelectable(true) }
         keyCard.addView(keyTv)
         val copyKeyBtn = btn("Copy API Key", ACCENT, Color.WHITE) {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -231,7 +225,7 @@ class MainActivity : Activity() {
         val (vTotal, vPending, vCompleted) = statRow()
 
         val refreshBtn = btn("Refresh Stats", ACCENT, Color.WHITE) {
-            api("GET", "/api/stats", null, p.getString("api_key", "")) { code, j ->
+            api("GET", "/api/stats", null, apiKeyStr) { code, j ->
                 if (code == 200) {
                     vTotal.text = j.optInt("total_orders", 0).toString()
                     vPending.text = j.optInt("pending_orders", 0).toString()
