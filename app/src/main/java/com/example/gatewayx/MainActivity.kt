@@ -1,13 +1,12 @@
 package com.example.gatewayx
 
-import android.Manifest
 import android.animation.ObjectAnimator
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -19,7 +18,12 @@ import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.View
 import android.view.animation.LinearInterpolator
-import android.widget.*
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -57,7 +61,6 @@ class MainActivity : Activity() {
     fun deviceId(): String =
         Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown-device"
 
-    // ---------- Stylized (italic bold) text helper ----------
     fun styleText(text: String): String {
         val out = StringBuilder()
         for (ch in text) {
@@ -103,7 +106,6 @@ class MainActivity : Activity() {
         if (key.isEmpty()) showOnboarding() else showDashboard()
     }
 
-    // ---------- Onboarding: ask bank SMS sender name ----------
     fun showOnboarding() {
         val l = col()
         l.gravity = Gravity.CENTER_VERTICAL
@@ -141,7 +143,6 @@ class MainActivity : Activity() {
         setContentView(l)
     }
 
-    // ---------- Telegram support button ----------
     fun telegramButton(): LinearLayout {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -159,7 +160,6 @@ class MainActivity : Activity() {
         return row
     }
 
-    // ---------- Developer - VANSH glowing footer ----------
     fun developerFooter(): TextView {
         val footer = tv(styleText("Developer - VANSH"), 13f, Color.parseColor("#C084FC"), true)
         footer.gravity = Gravity.CENTER
@@ -173,7 +173,6 @@ class MainActivity : Activity() {
         return footer
     }
 
-    // ---------- Colored JSON response viewer ----------
     fun showJsonResponse(container: LinearLayout, json: JSONObject, success: Boolean) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -213,7 +212,8 @@ class MainActivity : Activity() {
             spannable.setSpan(ForegroundColorSpan(keyColor), m.range.first, m.range.last + 1, 0)
         }
         for (m in Regex(":\\s*\"[^\"]*\"").findAll(pretty)) {
-            val quoteIndex = pretty.substring(m.range.first, m.range.last + 1).indexOf("\"")
+            val segment = pretty.substring(m.range.first, m.range.last + 1)
+            val quoteIndex = segment.indexOf("\"")
             val start = m.range.first + quoteIndex
             spannable.setSpan(ForegroundColorSpan(stringColor), start, m.range.last + 1, 0)
         }
@@ -237,7 +237,6 @@ class MainActivity : Activity() {
         container.addView(card)
     }
 
-    // ---------- Dashboard ----------
     fun showDashboard() {
         val root = col()
         val sv = ScrollView(this).apply { setBackgroundColor(BG); addView(root) }
@@ -282,7 +281,7 @@ class MainActivity : Activity() {
         urlCard.addView(copyUrlBtn, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         add(root, urlCard, 14)
 
-        fun statRow(): Triple<TextView, TextView, TextView> {
+        val statTriple = run {
             val row = LinearLayout(this)
             fun statCard(label: String): TextView {
                 val c = LinearLayout(this).apply {
@@ -299,9 +298,11 @@ class MainActivity : Activity() {
             val bC = statCard("PENDING")
             val cC = statCard("COMPLETED")
             add(root, row, 20)
-            return Triple(a, bC, cC)
+            Triple(a, bC, cC)
         }
-        val (vTotal, vPending, vCompleted) = statRow()
+        val vTotal = statTriple.first
+        val vPending = statTriple.second
+        val vCompleted = statTriple.third
 
         val jsonContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         add(root, jsonContainer, 14)
