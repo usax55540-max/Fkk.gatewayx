@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
-    <application android:label="GATEWAY X" android:icon="@drawable/ic_logo" android:allowBackup="false">
+    <application android:label="GATEWAY X" android:allowBackup="false">
         <activity android:name=".SplashActivity" android:exported="true" android:theme="@android:style/Theme.Black.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
