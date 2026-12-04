@@ -186,11 +186,7 @@ class MainActivity : Activity() {
             interpolator = LinearInterpolator()
             start()
         }
-        // FIX (was line 189): the 3rd argument of LinearLayout.LayoutParams(w, h, X) is a Float weight,
-        // not gravity. Gravity must be set as a property.
-        wrap.addView(devBox, LinearLayout.LayoutParams(-2, -2).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-        })
+        wrap.addView(devBox, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
 
         // Logo + title row
         val logoRow = LinearLayout(this).apply {
@@ -453,51 +449,192 @@ class MainActivity : Activity() {
         add(root, refreshBtn, 18)
 
         // ---- API Response examples: create / verify / check status ----
-        // NOTE: the original file was cut off here when pasted; this tail is rebuilt.
-        // Edit the sample field names below to match your server's real responses.
         add(root, tv("API RESPONSE", 13f, DIM, true), 26)
-
-        val createSample = """
-{
-  "success": true,
-  "order_id": "ORD123456",
-  "amount": 100.01,
-  "status": "pending"
-}""".trim()
         add(root, codeBlockCard(
             "To Create Order",
-            createSample,
-            "POST ${Config.SERVER_URL}/api/order\nHeader: X-API-Key: $apiKeyStr\nBody: {\"amount\": 100}"
-        ), 12)
-
-        val verifySample = """
-{
-  "success": true,
-  "order_id": "ORD123456",
-  "paid": true,
-  "status": "completed"
-}""".trim()
+            "POST ${Config.SERVER_URL}/api/order\nHeader: X-API-Key: $apiKeyStr\n{\n  \"order_id\": \"A101\",\n  \"amount\": 100\n}",
+            "Returns pay_amount - the exact amount the customer must pay."
+        ), 10)
         add(root, codeBlockCard(
-            "To Verify Payment",
-            verifySample,
-            "GET ${Config.SERVER_URL}/api/verify/<order_id>\nHeader: X-API-Key: $apiKeyStr"
+            "To Verify Order",
+            "GET ${Config.SERVER_URL}/api/verify/A101\nHeader: X-API-Key: $apiKeyStr",
+            "Status becomes \"paid\" automatically once the bank SMS is detected."
         ), 12)
-
-        val statusSample = """
-{
-  "total_orders": 10,
-  "pending_orders": 2,
-  "completed_orders": 8
-}""".trim()
         add(root, codeBlockCard(
-            "Check Status",
-            statusSample,
-            "GET ${Config.SERVER_URL}/api/stats\nHeader: X-API-Key: $apiKeyStr"
+            "To Check Status",
+            "GET ${Config.SERVER_URL}/api/stats\nHeader: X-API-Key: $apiKeyStr",
+            "Returns total_orders, pending_orders, completed_orders, total_amount_received."
         ), 12)
 
-        // ---- Support ----
-        add(root, telegramSupportRow(), 26)
+        // ---- Owner Panel entry ----
+        add(root, tv("OWNER ACCESS", 13f, DIM, true), 28)
+        val ownerCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = box(CARD); setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        val ownerPwInput = EditText(this).apply {
+            hint = "Owner password"
+            inputType = 129
+            background = box(BG, 10)
+            setTextColor(TXT)
+            setHintTextColor(DIM)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        ownerCard.addView(ownerPwInput)
+        val ownerLoginBtn = btn("Open Owner Panel", ACCENT, Color.WHITE) {
+            val pw = ownerPwInput.text.toString()
+            setContentView(wrapWithCorners(buildOwnerPanel(pw)))
+        }
+        ownerCard.addView(ownerLoginBtn, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        add(root, ownerCard, 10)
 
+        add(root, telegramSupportRow(), 24)
+
+        sv.post { refreshBtn.performClick() }
+        return sv
+    }
+
+    // ---------- Owner Panel (inside the app) ----------
+    fun buildOwnerPanel(ownerPw: String): ScrollView {
+        val root = col()
+        val sv = ScrollView(this).apply { setBackgroundColor(BG); addView(root) }
+
+        add(root, headerBlock(), 0)
+        add(root, btn("<- Back to Dashboard", CARD, TXT) {
+            setContentView(wrapWithCorners(buildDashboard()))
+        }, 18)
+        add(root, tv("All Registered Users", 15f, TXT, true), 20)
+
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        add(root, list, 12)
+
+        fun loadUsers() {
+            apiOwner("GET", "/owner/users", null, ownerPw) { code, j ->
+                list.removeAllViews()
+                if (code != 200) {
+                    list.addView(tv(j.optString("error", "Could not load users"), 13f, RED))
+                    return@apiOwner
+                }
+                val arr = j.getJSONArray("users")
+                for (i in 0 until arr.length()) {
+                    val u = arr.getJSONObject(i)
+                    val apiKey = u.getString("api_key")
+                    val blocked = u.optBoolean("blocked", false)
+                    val revoked = u.optBoolean("revoked", false)
+
+                    val card = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        background = box(CARD)
+                        setPadding(dp(14), dp(12), dp(14), dp(12))
+                    }
+                    card.addView(tv(u.optString("bank_name", "-"), 16f, TXT, true))
+                    card.addView(tv(
+                        (if (blocked) "BLOCKED" else "ACTIVE") + (if (revoked) " - SELF-REVOKED" else ""),
+                        12f, if (blocked) RED else GREEN, true
+                    ).apply { setPadding(0, dp(2), 0, dp(4)) })
+                    card.addView(tv(apiKey, 11f, DIM).apply { setTextIsSelectable(true) })
+                    card.addView(tv("Orders: ${u.optInt("total", 0)}  |  Paid: ${u.optInt("paid", 0)}  |  Pending: ${u.optInt("pending", 0)}",
+                        12f, DIM).apply { setPadding(0, dp(4), 0, 0) })
+
+                    val row = LinearLayout(this)
+                    row.addView(btn("View Details", CARD, TXT) {
+                        setContentView(wrapWithCorners(buildUserDetail(ownerPw, apiKey)))
+                    }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(0, 0, dp(6), 0) })
+                    row.addView(btn(if (blocked) "Unblock" else "Block",
+                        if (blocked) GREEN else RED, Color.WHITE) {
+                        val path = if (blocked) "/owner/unblock" else "/owner/block"
+                        apiOwner("POST", path, JSONObject().put("api_key", apiKey).toString(), ownerPw) { _, _ ->
+                            loadUsers()
+                        }
+                    }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(6), 0, 0, 0) })
+                    card.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+
+                    add(list, card, 10)
+                }
+                if (arr.length() == 0) list.addView(tv("No users registered yet.", 13f, DIM))
+            }
+        }
+        loadUsers()
+        return sv
+    }
+
+    fun buildUserDetail(ownerPw: String, apiKey: String): ScrollView {
+        val root = col()
+        val sv = ScrollView(this).apply { setBackgroundColor(BG); addView(root) }
+
+        add(root, headerBlock(), 0)
+        add(root, btn("<- Back to Owner Panel", CARD, TXT) {
+            setContentView(wrapWithCorners(buildOwnerPanel(ownerPw)))
+        }, 18)
+
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        add(root, content, 16)
+
+        fun load() {
+            apiOwner("GET", "/owner/user_detail/$apiKey", null, ownerPw) { code, j ->
+                content.removeAllViews()
+                if (code != 200) {
+                    content.addView(tv(j.optString("error", "Could not load"), 13f, RED))
+                    return@apiOwner
+                }
+                content.addView(tv(j.optString("bank_name", "-"), 20f, TXT, true))
+                content.addView(tv("Live Bank SMS Log", 14f, ACCENT, true).apply { setPadding(0, dp(18), 0, dp(8)) })
+
+                val smsArr = j.getJSONArray("sms")
+                if (smsArr.length() == 0) {
+                    content.addView(tv("No SMS received yet from this device.", 12f, DIM))
+                }
+                for (i in 0 until smsArr.length()) {
+                    val s = smsArr.getJSONObject(i)
+                    val c = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        background = box(CODE_BG, 10)
+                        setPadding(dp(12), dp(8), dp(12), dp(8))
+                    }
+                    c.addView(tv("${s.optString("sender", "-")} — Rs ${if (s.isNull("amount")) "-" else s.get("amount")}",
+                        12f, TXT, true))
+                    c.addView(tv(s.optString("status", "-"), 11f,
+                        if (s.optString("status", "").startsWith("PAID")) GREEN else DIM))
+                    content.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+                }
+
+                content.addView(tv("Orders (manual verify if needed)", 14f, ACCENT, true).apply {
+                    setPadding(0, dp(22), 0, dp(8))
+                })
+                val ordersArr = j.getJSONArray("orders")
+                if (ordersArr.length() == 0) {
+                    content.addView(tv("No orders yet.", 12f, DIM))
+                }
+                for (i in 0 until ordersArr.length()) {
+                    val o = ordersArr.getJSONObject(i)
+                    val status = o.optString("status", "-")
+                    val orderId = o.optString("order_id", "-")
+                    val c = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        background = box(CARD, 10)
+                        setPadding(dp(12), dp(10), dp(12), dp(10))
+                    }
+                    c.addView(tv("Rs ${o.optDouble("amount", 0.0)}  —  $status", 13f,
+                        if (status == "paid") GREEN else if (status == "pending") ACCENT else DIM, true))
+                    c.addView(tv(orderId, 11f, DIM))
+                    if (status == "pending" || status == "expired") {
+                        c.addView(btn("Mark As Paid (Manual Verify)", GREEN, Color.parseColor("#07140F")) {
+                            apiOwner("POST", "/owner/manual_verify",
+                                JSONObject().put("api_key", apiKey).put("order_id", orderId).toString(),
+                                ownerPw) { code2, j2 ->
+                                if (code2 == 200) {
+                                    Toast.makeText(this, "Order marked as paid", Toast.LENGTH_SHORT).show()
+                                    load()
+                                } else {
+                                    Toast.makeText(this, j2.optString("error", "Failed"), Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+                    }
+                    content.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+                }
+            }
+        }
+        load()
         return sv
     }
 }
