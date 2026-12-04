@@ -34,7 +34,7 @@ class CodeRainView(context: Context) : View(context) {
                     text = chars.random().toString()
                 ))
             }
-            repeat(80) {
+            repeat(90) {
                 stars.add(Star(
                     x = Random.nextInt(0, w).toFloat(),
                     y = Random.nextInt(0, h).toFloat(),
